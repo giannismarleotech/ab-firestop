@@ -39,7 +39,7 @@ for(const prefix of ['', 'fr/', 'en/']){
     enhancePhotoStory($,{path,lang:prefix.slice(0,2)||'nl'});
     enhanceFirePresentation($,{path,lang:prefix.slice(0,2)||'nl'});
     enhanceHomeLayout($);
-    applySiteDesign($, prefix.slice(0, 2) || 'nl');
+    applySiteDesign($, prefix.slice(0, 2) || 'nl', fields);
     templates[path]={path,title:$('title').text().split('|')[0].trim(),lang:prefix.slice(0,2)||'nl',html:$.html(),fields};
     const target='/.netlify/functions/page?page='+path;
     redirects.push('/'+path+' '+target+' 200!');
