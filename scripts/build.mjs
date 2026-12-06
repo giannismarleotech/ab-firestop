@@ -32,7 +32,7 @@ for(const prefix of ['', 'fr/', 'en/']){
       if(home&&$(el).hasClass('hero-background'))value=oldSource.replace('aquafin-gent-4.webp','aquafin-gent-6.webp');
       else if(home&&$(el).closest('.home-projects').length){for(const [from,to] of Object.entries(replacements))value=value.replace(from,to);}
       fields[id]={type:'image',label:'Foto',value,...(value!==oldSource?{legacyValue:oldSource}:{}),alt:$(el).attr('alt')??'',area:'Foto’s'};$(el).attr('data-cms',id);});
-    $('head').append('<link rel="stylesheet" href="/assets/cms-gallery.css">');
+    $('head').append('<link rel="stylesheet" href="/assets/cms-gallery.css?v=2">');
     $('meta[name="description"]').each((_,el)=>$(el).attr('content',rewriteCopy($(el).attr('content')||'')));
     $('body').attr('data-cms-page',path).append('<script src="/assets/analytics.js" defer></script>');
     enhancePresentation($,{path,lang:prefix.slice(0,2)||'nl'});
@@ -40,7 +40,29 @@ for(const prefix of ['', 'fr/', 'en/']){
     enhanceFirePresentation($,{path,lang:prefix.slice(0,2)||'nl'});
     enhanceHomeLayout($);
     applySiteDesign($, prefix.slice(0, 2) || 'nl', fields);
-    templates[path]={path,title:$('title').text().split('|')[0].trim(),lang:prefix.slice(0,2)||'nl',html:$.html(),fields};
+    $('.service-row').each((_,row)=>{
+      const image=$(row).find('.service-visual img,.service-catalog-photo img').first();
+      const slug=$(row).attr('href')?.match(/(?:^|\/)([a-z-]+)\.html$/)?.[1];
+      if(!image.length||image.attr('data-cms')||!slug)return;
+      const id='service-photo-'+slug;
+      fields[id]={type:'image',label:'Dienstfoto',value:image.attr('src'),alt:image.attr('alt')??'',area:'Foto’s'};
+      image.attr('data-cms',id);
+    });
+    const blocks=[];
+    const blockCounts=new Map();
+    $('main > section:not([hidden],.hero,.page-head,.detail-head,.cta)').each((_,el)=>{
+      const section=$(el);
+      const key=(section.attr('class')??'').match(/[a-z][a-z0-9-]*/i)?.[0]??'section';
+      const count=(blockCounts.get(key)??0)+1;
+      blockCounts.set(key,count);
+      const id=key+'-'+count;
+      const heading=section.find('h2,h3').first().clone();
+      heading.find('br').replaceWith(' ');
+      const title=heading.text().trim()||section.attr('aria-label')||('Sectie '+(blocks.length+1));
+      section.attr('data-cms-block',id);
+      blocks.push({id,title});
+    });
+    templates[path]={path,blocks,title:$('title').text().split('|')[0].trim(),lang:prefix.slice(0,2)||'nl',html:$.html(),fields};
     const target='/.netlify/functions/page?page='+path;
     redirects.push('/'+path+' '+target+' 200!');
     const clean='/'+path.replace(/index\.html$/,'').replace(/\.html$/,'');

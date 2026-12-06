@@ -55,7 +55,7 @@ export default async(req,context)=>{
     const data=write?await body(req):{};
     const page=cleanPage(data.page??url.searchParams.get('page'),templates),template=templates[page];
     const current=await getPage(db,page,template);
-    if(action==='page')return json({page,fields:template.fields,content:current.content,etag:current.record?.etag??null,updatedAt:current.record?.data.updatedAt??null,history:(current.record?.data.history??[]).map(({content,...h})=>h)});
+    if(action==='page')return json({page,fields:template.fields,blocks:template.blocks,content:current.content,etag:current.record?.etag??null,updatedAt:current.record?.data.updatedAt??null,history:(current.record?.data.history??[]).map(({content,...h})=>h)});
     if(action==='preview'&&write)return json({html:render(template,validateContent(data.content,template),url.origin)});
     if(action==='save'&&write)return json(await savePage(db,page,template,data,session.email));
     if(action==='restore'&&write){

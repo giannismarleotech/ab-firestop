@@ -60,3 +60,24 @@ test('Authentication, editing, images, history, analytics and logout',async t=>{
 });
 test('concurrent statistics updates do not lose increments',async()=>{const s=new MemoryStore();await Promise.all(Array.from({length:5},()=>atomicUpdate(s,'counter',old=>({n:(old?.n??0)+1}))));assert.equal((await s.get('counter')).n,5);});
 test('simultaneous page publications reject the second write',async()=>{const s=new MemoryStore(),template=templates['index.html'];const results=await Promise.allSettled([savePage(s,'index.html',template,{etag:null,content:{}},'a'),savePage(s,'index.html',template,{etag:null,content:{}},'b')]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.find(r=>r.status==='rejected').reason.status,409);});
+
+test('visual section changes persist and restore without losing older content',async()=>{
+  const store=new MemoryStore(),path='index.html',template=templates[path];
+  const [first,second]=template.blocks;
+  const servicePhoto=Object.keys(template.fields).find(id=>id.startsWith('service-photo-'));
+  assert.ok(servicePhoto);
+  const old=await savePage(store,path,template,{etag:null,content:{values:{[servicePhoto]:'/.netlify/functions/media?id=12345678-1234-1234-1234-123456789abc'}}},'tester');
+  const content={...old.content,layout:{order:[second.id,first.id,'removed-section'],hidden:[first.id]}};
+  const next=await savePage(store,path,template,{etag:old.etag,content},'tester');
+  const renderPage=(await import('../server/render.mjs')).render;
+  const before=load(renderPage(template,next.content,'https://example.test'));
+  assert.equal(before('main > [data-cms-block]').first().attr('data-cms-block'),second.id);
+  assert.equal(before(`[data-cms-block="${first.id}"][hidden]`).length,1);
+  assert.equal(before(`[data-cms="${servicePhoto}"]`).attr('src'),old.content.values[servicePhoto]);
+  assert.equal(before('script').length,0);
+  assert.deepEqual(next.content.layout.order,[second.id,first.id]);
+  const restored=await savePage(store,path,template,{etag:next.etag,content:{values:old.content.values,extras:[]}},'tester');
+  const published=load(renderPage(template,restored.content));
+  assert.equal(published('main > [data-cms-block]').first().attr('data-cms-block'),first.id);
+  assert.equal(published(`[data-cms-block="${first.id}"][hidden]`).length,0);
+});

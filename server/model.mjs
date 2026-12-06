@@ -7,7 +7,8 @@ export function validateContent(input,template){
   if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'Ongeldige inhoud.');
   const values={};
   for(const [key,field] of Object.entries(template.fields)){
-    const value=input.values?.[key]??field.value;
+    const saved=input.values?.[key];
+    const value=saved===field.legacyValue?field.value:(saved??field.value);
     if(typeof value!=='string'||value.length>12000)fail(400,'Een tekst is te lang.');
     if(field.type==='image'&&value!==field.value&&!/^\/\.netlify\/functions\/media\?id=[a-f0-9-]{36}$/.test(value))fail(400,'Kies een foto uit de fotobibliotheek.');
     values[key]=value;
@@ -19,7 +20,14 @@ export function validateContent(input,template){
   }
   const extras=input.extras??[];
   if(!Array.isArray(extras)||extras.length>40)fail(400,'Maximaal 40 extra foto’s per pagina.');
-  return {values,extras:extras.map(x=>{
+  const ids=new Set((template.blocks??[]).map(block=>block.id));
+  const order=input.layout?.order??[];
+  const hidden=input.layout?.hidden??[];
+  function knownList(list){
+    if(!Array.isArray(list)||list.length>200||list.some(id=>typeof id!=='string'))fail(400,'Ongeldige sectie-indeling.');
+    return [...new Set(list.filter(id=>ids.has(id)))];
+  }
+  return {values,layout:{order:knownList(order),hidden:knownList(hidden)},extras:extras.map(x=>{
     if(!x||!/^\/\.netlify\/functions\/media\?id=[a-f0-9-]{36}$/.test(x.src)||typeof x.alt!=='string'||x.alt.length>400)fail(400,'Ongeldige foto.');
     return {src:x.src,alt:x.alt};
   })};

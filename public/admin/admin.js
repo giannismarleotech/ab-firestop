@@ -1,8 +1,8 @@
 const $=s=>document.querySelector(s);
-const state={csrf:'',pages:[],photos:[],editor:null,dirty:false,view:'overview'};
+const state={csrf:'',pages:[],photos:[],editor:null,dirty:false,view:'overview',request:0};
 const date=value=>value?new Intl.DateTimeFormat('nl-BE',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Brussels'}).format(new Date(value)):'Originele website';
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-const button=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve(fn()).catch(showError));return b;};
+const button=(label,fn,cls)=>{const b=node('button',label,cls);b.type='button';b.addEventListener('click',()=>Promise.resolve().then(fn).catch(showError));return b;};
 function notice(message,error=false){$('#notice').textContent=message;$('#notice').className=error?'error':'';}
 function showError(e){notice(e.message||'Er is iets misgelopen.',true);}
 async function api(action,data,query={}){
@@ -13,19 +13,23 @@ async function api(action,data,query={}){
   if(!response.ok){if(response.status===401&&action!=='login'){showLogin();}throw Error(result.error||'De aanvraag is mislukt.');}
   return result;
 }
-function showLogin(){state.dirty=false;$('#app').hidden=true;$('#login').hidden=false;$('#loading').hidden=true;}
+function showLogin(){state.request++;state.editor=null;state.dirty=false;$('#app').hidden=true;$('#login').hidden=false;$('#loading').hidden=true;}
 function showApp(session){state.csrf=session.csrf;$('#account').textContent=session.email;$('#login').hidden=true;$('#loading').hidden=true;$('#app').hidden=false;}
 function heading(title,description){const h=node('div',undefined,'heading'),text=node('div');text.append(node('p','AB FIRESTOP','eyebrow'),node('h1',title),node('p',description));h.append(text);$('#content').append(h);return h;}
 async function navigate(view){
+  if(state.editor?.busy)return;
   if(state.dirty&&!confirm('Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten?'))return;
-  state.dirty=false;state.editor=null;state.view=view;notice('');$('#content').replaceChildren();
+  state.request++;state.dirty=false;state.editor=null;state.view=view;notice('');$('#app').classList.remove('editing');$('#content').replaceChildren();
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   if(view==='overview')await overview();if(view==='pages')await pages();if(view==='photos')await photos();if(view==='history')await history();
 }
 async function loadPages(){state.pages=await api('pages');return state.pages;}
 async function overview(){
-  heading('Alles op één plek.','Welkom terug. Houd je website actueel en volg het bezoek.');
+  const intro=heading('Websitebeheer','Bewerk je website, beheer je foto’s en volg het bezoek.');
+  intro.append(button('Homepage bewerken',()=>editPage('index.html'),'primary'));
+  const request=state.request;
   const [pages,stats]=await Promise.all([loadPages(),api('stats')]);
+  if(request!==state.request)return;
   const total=stats.days.reduce((n,d)=>n+d.total,0),today=stats.days.at(-1).total;
   const cards=node('div',undefined,'cards');
   for(const [label,value,caption] of [['PAGINAWEERGAVEN',total,'Laatste 30 dagen'],['VANDAAG',today,'Paginaweergaven · UTC'],['PAGINA’S',pages.length,'Nederlands, Frans en Engels']]){const card=node('div',undefined,'card');card.append(node('span',label,'eyebrow'),node('div',String(value),'number'),node('p',caption));cards.append(card);}
@@ -49,49 +53,334 @@ async function overview(){
   if(!Object.keys(counts).length)popular.append(node('p','Nog geen gegevens.','muted'));$('#content').append(popular);
 }
 async function pages(){
-  heading('Pagina’s & teksten','Kies een taal en open de pagina die je wilt aanpassen. Elke taal wordt apart beheerd.');
+  heading('Visuele editor','Kies een pagina en taal om tekst, foto’s en secties te bewerken.');
   const filters=node('div',undefined,'filters'),search=node('input'),select=node('select');search.type='search';search.placeholder='Zoek een pagina…';search.setAttribute('aria-label','Pagina zoeken');
   for(const [v,t]of [['nl','Nederlands'],['fr','Français'],['en','English']]){const o=node('option',t);o.value=v;select.append(o);}select.setAttribute('aria-label','Taal');filters.append(search,select);
   const list=node('div',undefined,'page-list');$('#content').append(filters,list);await loadPages();
   const draw=()=>{list.replaceChildren();for(const p of state.pages.filter(p=>p.lang===select.value&&p.title.toLowerCase().includes(search.value.toLowerCase()))){const row=node('div',undefined,'page-row'),info=node('div');info.append(node('strong',p.title),node('p','Laatst opgeslagen: '+date(p.updatedAt)));row.append(info,button('Bewerken',()=>editPage(p.path)));list.append(row);}if(!list.children.length)list.append(node('p','Geen pagina’s gevonden.','empty'));};
   search.oninput=draw;select.onchange=draw;draw();
 }
-function dirty(){state.dirty=true;$('.save-state').textContent='Niet-opgeslagen wijzigingen';}
+function labeled(label, control){
+  const element=node('label',label);
+  element.append(control);
+  return element;
+}
+
 async function editPage(path){
-  if(state.dirty&&!confirm('Je wijzigingen zijn nog niet opgeslagen. Toch een andere pagina openen?'))return;
-  const page=await api('page',undefined,{page:path});state.editor=page;state.dirty=false;
-  $('#content').replaceChildren();notice('');
-  const title=state.pages.find(p=>p.path===path)?.title??path;
-  const h=heading(title,'Pas de velden hieronder aan. Opslaan publiceert de wijzigingen direct op deze pagina.');h.append(button('Alle pagina’s',()=>navigate('pages')));
-  const toolbar=node('div',undefined,'editor-toolbar');toolbar.append(node('span','Laatst opgeslagen: '+date(page.updatedAt),'save-state'),button('Voorbeeld',preview),button('Opslaan & publiceren',save,'primary'));$('#content').append(toolbar);
-  for(const area of ['Pagina-inhoud','Foto’s','Menu en bovenbalk','Voettekst']){
-    const group=node('details',undefined,'editor-section');group.open=area==='Pagina-inhoud';group.append(node('summary',area));let count=0;
-    for(const [id,field]of Object.entries(page.fields).filter(([,f])=>f.area===area)){
-      count++;const box=node('div',undefined,'field');
-      if(field.type==='text'){
-        const label=node('label');label.append(node('span',field.label,'label'));const input=node('textarea');input.rows=field.value.length>100?3:2;input.value=page.content.values[id]??field.value;input.addEventListener('input',()=>{page.content.values[id]=input.value;dirty();});label.append(input);box.append(label);
-      }else{
-        const img=node('img');img.src=new URL(page.content.values[id]??field.value,new URL(path,location.origin+'/')).href;img.alt=page.content.values[id+'-alt']??field.alt;
-        const label=node('label','Fotobeschrijving'),alt=node('input');alt.value=img.alt;alt.maxLength=400;alt.oninput=()=>{page.content.values[id+'-alt']=alt.value;img.alt=alt.value;dirty();};label.append(alt);
-        box.append(img,button('Foto vervangen',()=>pickPhoto(photo=>{page.content.values[id]=photo.src;img.src=photo.src;dirty();})),label);
-      }group.append(box);
-    }if(count)$('#content').append(group);
+  if(state.editor?.busy)return;
+  if(state.dirty&&!confirm('Deze pagina heeft niet-opgeslagen wijzigingen. Wil je verdergaan?'))return;
+  const request=++state.request;
+  if(!state.pages.length)await loadPages();
+  const page=await api('page',undefined,{page:path});
+  if(request!==state.request)return;
+  const editor=state.editor={page,busy:false};
+  const {content,fields}=page;
+  const blocks=page.blocks??[];
+  const layout=content.layout??={order:[],hidden:[]};
+  const byId=new Map(blocks.map(block=>[block.id,block]));
+  const title=state.pages.find(item=>item.path===path)?.title??path;
+  state.dirty=false;
+  notice('');
+  $('#app').classList.add('editing');
+
+  const wrapper=node('section',undefined,'visual-editor');
+  const toolbar=node('header',undefined,'visual-toolbar');
+  const pages=node('select');
+  pages.setAttribute('aria-label','Pagina kiezen');
+  for(const [language,label] of [['nl','Nederlands'],['fr','Français'],['en','English']]){
+    const group=node('optgroup');group.label=label;
+    for(const item of state.pages.filter(item=>item.lang===language)){
+      const option=node('option',item.title+' · '+item.path);option.value=item.path;group.append(option);
+    }
+    pages.append(group);
   }
-  const extras=node('section',undefined,'editor-section');extras.append(node('h3','Extra projectfoto’s'),node('p','Deze foto’s verschijnen onderaan de pagina.','help'));
-  const list=node('div',undefined,'photo-grid');extras.append(list);
-  const drawExtras=()=>{
-    list.replaceChildren();page.content.extras.forEach((photo,i)=>{const card=node('div',undefined,'photo-card'),img=node('img');img.src=photo.src;img.alt=photo.alt;const inner=node('div'),input=node('input');input.value=photo.alt;input.maxLength=400;input.setAttribute('aria-label','Fotobeschrijving');input.placeholder='Beschrijving van de foto';input.oninput=()=>{photo.alt=input.value;dirty();};inner.append(input,button('Verwijderen',()=>{page.content.extras.splice(i,1);dirty();drawExtras();}));card.append(img,inner);list.append(card);});
-  };drawExtras();extras.append(button('Foto toevoegen',()=>pickPhoto(photo=>{if(page.content.extras.length>=40)throw Error('Maximaal 40 extra foto’s per pagina.');page.content.extras.push({src:photo.src,alt:''});dirty();drawExtras();})));$('#content').append(extras);
-  if(page.history.length){const history=node('section',undefined,'panel');history.append(node('h3','Eerdere versies van deze pagina'));for(const revision of page.history){const row=node('div',undefined,'row'),info=node('div');info.append(node('strong',date(revision.at)),node('p',revision.user));row.append(info,button('Terugzetten',async()=>{if(!confirm('Deze eerdere versie publiceren? De huidige versie blijft in de geschiedenis bewaard.'))return;await api('restore',{page:path,id:revision.id,etag:page.etag});state.dirty=false;await editPage(path);notice('De eerdere versie is teruggezet.');}));history.append(row);}$('#content').append(history);}
+  pages.value=path;
+  pages.onchange=()=>{
+    const next=pages.value;pages.value=path;
+    editPage(next).catch(showError);
+  };
+  const status=node('span','','save-state');
+  status.setAttribute('aria-live','polite');
+  const publish=button('Online publiceren',()=>commit('save'),'primary');
+  toolbar.append(button('Dashboard',()=>navigate('pages'),'editor-back'),pages,status,publish);
+  const info=node('header',undefined,'visual-title');
+  info.append(node('h1',title));
+  const controls=node('div',undefined,'viewport-switch');
+  const viewportButtons=[];
+  for(const [name,mode] of [['Desktop','desktop'],['Mobiel','mobile']]){
+    const choice=button(name,()=>{
+      frameBox.dataset.viewport=mode;
+      viewportButtons.forEach(item=>item.setAttribute('aria-pressed',String(item===choice)));
+    });
+    choice.setAttribute('aria-pressed',String(mode==='desktop'));
+    viewportButtons.push(choice);controls.append(choice);
+  }
+  const link=node('a','Live website','editor-live-link');link.href=new URL(path,location.origin+'/').href;link.target='_blank';link.rel='noopener';
+  controls.append(link);info.append(controls);
+
+  const grid=node('div',undefined,'visual-grid');
+  const inspector=node('aside',undefined,'visual-inspector');inspector.setAttribute('aria-label','Pagina-instellingen');
+  const tabs=node('div',undefined,'inspector-tabs'),panel=node('div',undefined,'inspector-panel');
+  const frameBox=node('div',undefined,'visual-stage');
+  frameBox.dataset.viewport='desktop';
+  const frame=node('iframe');frame.title='Klikbare preview van '+title;frame.setAttribute('sandbox','allow-same-origin');frame.hidden=true;
+  const loading=node('div','Voorbeeld laden…','preview-loading');
+  frameBox.append(frame,loading);
+  inspector.append(tabs,panel);grid.append(inspector,frameBox);wrapper.append(toolbar,info,grid);
+  $('#content').replaceChildren(wrapper);
   window.scrollTo({top:0,behavior:'instant'});
+
+  let canvas,selected,selectedBlock,activeTab='content';
+  const tabButtons=[];
+  for(const [key,label] of [['content','Inhoud'],['layout','Secties'],['extras','Foto’s'],['history','Versies']]){
+    const tab=button(label,()=>switchTab(key));
+    tabButtons.push([key,tab]);tabs.append(tab);
+  }
+  function switchTab(key){
+    activeTab=key;
+    tabButtons.forEach(([id,tab])=>tab.setAttribute('aria-pressed',String(id===key)));
+    if(key==='content')drawFields();
+    if(key==='layout')drawBlocks();
+    if(key==='extras')drawExtras();
+    if(key==='history')drawHistory();
+  }
+  function updateStatus(){
+    status.textContent=state.dirty?'Wijzigingen nog niet online':page.updatedAt?'Gepubliceerd · '+date(page.updatedAt):'Originele versie';
+    publish.disabled=!state.dirty||editor.busy;
+  }
+  function changed(){
+    state.dirty=true;
+    updateStatus();
+    notice('');
+  }
+  function fieldValue(id){
+    const value=content.values[id], field=fields[id];
+    return value===field.legacyValue?field.value:(value??field.value);
+  }
+  function fieldName(id){
+    const field=fields[id];
+    if(field.type==='image')return field.alt||field.label;
+    return field.value.trim().slice(0,90)||field.label;
+  }
+  function fieldElement(id){return canvas?.querySelector('[data-cms="'+CSS.escape(id)+'"]');}
+  function selectField(id,fromCanvas=false){
+    if(editor.busy||!Object.hasOwn(fields,id))return;
+    selected=id;
+    canvas?.querySelector('.cms-selected')?.classList.remove('cms-selected');
+    const element=fieldElement(id);
+    element?.classList.add('cms-selected');
+    if(!fromCanvas)element?.scrollIntoView({block:'center',behavior:'instant'});
+    switchTab('content');
+    if(fromCanvas)panel.querySelector('textarea,input,button')?.focus({preventScroll:!matchMedia('(max-width:760px)').matches});
+  }
+  function drawFields(){
+    panel.replaceChildren();
+    const select=node('select');
+    select.append(node('option','Kies een element'));
+    select.firstChild.value='';
+    const groups=new Map();
+    for(const [key,field] of Object.entries(fields)){
+      if(fieldElement(key)?.closest('[hidden]')&&key!==selected)continue;
+      if(!groups.has(field.area)){
+        const group=node('optgroup');group.label=field.area;groups.set(field.area,group);select.append(group);
+      }
+      const option=node('option',fieldName(key));option.value=key;groups.get(field.area).append(option);
+    }
+    select.value=selected??'';
+    select.onchange=()=>{if(select.value)selectField(select.value);};
+    panel.append(labeled('Element',select));
+    if(!selected){
+      panel.append(node('p','Klik in de pagina op de tekst of foto die je wilt aanpassen. Je kunt ook hierboven een element kiezen.','help editor-tip'));
+      return;
+    }
+    const field=fields[selected], id=selected, element=fieldElement(id);
+    const refresh=()=>{
+      if(!element)return;
+      if(field.type==='text')element.textContent=fieldValue(id);
+      else{
+        element.src=fieldValue(id);
+        element.alt=content.values[id+'-alt']??field.alt;
+        element.removeAttribute('srcset');
+        element.closest('picture')?.querySelectorAll('source').forEach(item=>item.remove());
+      }
+    };
+    if(field.type==='text'){
+      const input=node('textarea');input.rows=7;input.maxLength=12000;input.value=fieldValue(id);
+      input.oninput=()=>{content.values[id]=input.value;refresh();changed();};
+      panel.append(labeled('Tekst',input));
+    }else{
+      const img=node('img',undefined,'inspector-image');
+      img.src=new URL(fieldValue(id),new URL(path,location.origin+'/')).href;img.alt='';
+      const alt=node('input');alt.maxLength=400;alt.value=content.values[id+'-alt']??field.alt;
+      alt.oninput=()=>{content.values[id+'-alt']=alt.value;if(element)element.alt=alt.value;changed();};
+      panel.append(img,button('Foto vervangen',()=>pickPhoto(photo=>{
+        if(state.editor!==editor)return;
+        content.values[id]=photo.src;img.src=photo.src;refresh();changed();
+      })),labeled('Fotobeschrijving',alt));
+    }
+    panel.append(button('Origineel herstellen',()=>{
+      delete content.values[id];
+      if(field.type==='image')delete content.values[id+'-alt'];
+      refresh();changed();drawFields();
+    },'reset-field'));
+  }
+  function blockOrder(){return [...new Set([...layout.order,...byId.keys()])].filter(id=>byId.has(id));}
+  function drawBlocks(){
+    panel.replaceChildren(node('p','Verplaats of verberg secties op deze pagina.','help'));
+    const order=blockOrder();
+    if(!order.length)panel.append(node('p','Deze pagina heeft geen verplaatsbare secties.','help'));
+    for(const [index,id] of order.entries()){
+      const block=byId.get(id);
+      const item=node('div',undefined,'block-item');
+      const focus=button(block.title,()=>{
+        canvas?.querySelector('.cms-selected-block')?.classList.remove('cms-selected-block');
+        selectedBlock=id;
+        const section=canvas?.querySelector('[data-cms-block="'+CSS.escape(id)+'"]');
+        section?.classList.add('cms-selected-block');
+        section?.scrollIntoView({block:'start',behavior:'instant'});
+        drawBlocks();
+      },'block-name');
+      focus.setAttribute('aria-pressed',String(selectedBlock===id));
+      const actions=node('div',undefined,'block-actions');
+      for(const [direction,text,label] of [[-1,'↑','Omhoog'],[1,'↓','Omlaag']]){
+        const move=button(text,()=>{
+          [order[index],order[index+direction]]=[order[index+direction],order[index]];
+          layout.order=order;
+          applyLayout();changed();drawBlocks();
+          panel.querySelector('[data-block-id="'+CSS.escape(id)+'"] .block-name')?.focus();
+        });
+        move.setAttribute('aria-label',block.title+' '+label.toLowerCase());
+        move.disabled=!order[index+direction];
+        actions.append(move);
+      }
+      const hidden=layout.hidden.includes(id);
+      actions.append(button(hidden?'Tonen':'Verbergen',()=>{
+        layout.hidden=hidden?layout.hidden.filter(item=>item!==id):[...layout.hidden,id];
+        applyLayout();changed();drawBlocks();
+        panel.querySelector('[data-block-id="'+CSS.escape(id)+'"] .block-actions button:last-child')?.focus();
+      }));
+      item.dataset.blockId=id;item.append(focus,actions);panel.append(item);
+    }
+  }
+  function applyLayout(){
+    if(!canvas)return;
+    const sections=[...canvas.querySelectorAll('main > [data-cms-block]')];
+    const elements=new Map(sections.map(item=>[item.dataset.cmsBlock,item]));
+    const slots=sections.map(item=>{const slot=canvas.createComment('section');item.replaceWith(slot);return slot;});
+    blockOrder().forEach((id,index)=>{
+      const section=elements.get(id);
+      if(!section)return;
+      section.hidden=layout.hidden.includes(id);
+      slots[index]?.replaceWith(section);
+    });
+  }
+  function updateGallery(){
+    const main=canvas?.querySelector('main');
+    if(!main)return;
+    main.querySelector(':scope > .cms-gallery')?.remove();
+    if(!content.extras.length)return;
+    const section=node('section',undefined,'cms-gallery wrap');
+    section.setAttribute('aria-label','Projectfoto’s');
+    for(const photo of content.extras){
+      const figure=node('figure'),img=node('img');img.src=photo.src;img.alt=photo.alt;
+      figure.append(img);
+      if(photo.alt)figure.append(node('figcaption',photo.alt));
+      section.append(figure);
+    }
+    main.append(section);
+  }
+  function drawExtras(){
+    panel.replaceChildren(node('p','Voeg foto’s toe aan de galerij onderaan deze pagina.','help'));
+    panel.append(button('Foto toevoegen',()=>pickPhoto(photo=>{
+      if(content.extras.length>=40)throw Error('Maximaal 40 extra foto’s per pagina.');
+      content.extras.push({src:photo.src,alt:''});changed();updateGallery();drawExtras();
+    })));
+    content.extras.forEach((photo,index)=>{
+      const item=node('div',undefined,'extra-item'),img=node('img',undefined,'inspector-image');img.src=photo.src;img.alt='';
+      const alt=node('input');alt.value=photo.alt;alt.maxLength=400;
+      alt.oninput=()=>{photo.alt=alt.value;changed();updateGallery();};
+      item.append(img,labeled('Fotobeschrijving',alt),button('Verwijderen',()=>{
+        content.extras.splice(index,1);changed();updateGallery();drawExtras();
+      }));panel.append(item);
+    });
+  }
+  function drawHistory(){
+    panel.replaceChildren();
+    if(!page.history.length)panel.append(node('p','Er zijn nog geen eerdere versies.','help'));
+    for(const revision of page.history){
+      const row=node('div',undefined,'revision');
+      row.append(node('strong',date(revision.at)),button('Terugzetten',()=>{
+        const message=state.dirty?'Deze versie online zetten? Je niet-opgeslagen wijzigingen gaan verloren.':'Deze eerdere versie online zetten?';
+        if(confirm(message))return commit('restore',revision.id);
+      }));
+      panel.append(row);
+    }
+  }
+  async function commit(action,id){
+    if(editor.busy)return;
+    editor.busy=true;
+    grid.inert=true;pages.disabled=true;toolbar.querySelector('.editor-back').disabled=true;
+    updateStatus();
+    try{
+      const result=await api(action,{page:path,etag:page.etag,...(action==='save'?{content}:{id})});
+      if(state.editor!==editor)return;
+      page.etag=result.etag;page.updatedAt=result.updatedAt;state.dirty=false;
+      notice('Online gepubliceerd op '+date(result.updatedAt)+'.');
+      try{
+        if(action==='restore'){
+          content.values=result.content.values;content.extras=result.content.extras;
+          Object.assign(layout,result.content.layout);
+          await loadPreview();
+        }
+        const fresh=await api('page',undefined,{page:path});
+        if(state.editor!==editor)return;
+        page.history=fresh.history;
+        if(activeTab==='history')drawHistory();
+      }catch(error){
+        notice('Gepubliceerd. Het bijwerken van het dashboard is mislukt: '+error.message,true);
+      }
+    }finally{
+      editor.busy=false;grid.inert=false;pages.disabled=false;toolbar.querySelector('.editor-back').disabled=false;
+      updateStatus();
+    }
+  }
+  async function loadPreview(){
+    const result=await api('preview',{page:path,content});
+    if(state.editor!==editor)return;
+    frame.srcdoc=result.html;
+  }
+  frame.onload=()=>{
+    if(!frame.srcdoc||state.editor!==editor)return;
+    canvas=frame.contentDocument;
+    if(!canvas?.querySelector('main'))return;
+    frame.hidden=false;loading.hidden=true;
+    canvas.addEventListener('submit',event=>event.preventDefault(),true);
+    canvas.addEventListener('click',event=>{
+      const target=event.target;
+      const menu=target.closest('header .menu');
+      if(menu){
+        event.preventDefault();
+        const open=menu.getAttribute('aria-expanded')!=='true';
+        menu.setAttribute('aria-expanded',String(open));
+        canvas.getElementById(menu.getAttribute('aria-controls'))?.classList.toggle('open',open);
+        return;
+      }
+      if(target.closest('a,button'))event.preventDefault();
+      const item=target.closest('[data-cms]')??target.closest('h1,h2,h3,h4,p,a,figure')?.querySelector('[data-cms]');
+      if(item)selectField(item.dataset.cms,true);
+    },true);
+    if(selected)fieldElement(selected)?.classList.add('cms-selected');
+    switchTab(activeTab);
+  };
+
+  switchTab('content');updateStatus();
+  try{await loadPreview();}
+  catch(error){
+    loading.replaceChildren(node('p',error.message),button('Opnieuw laden',loadPreview));
+    showError(error);
+  }
 }
-async function save(){
-  const page=state.editor;if(!page)return;
-  const controls=[...document.querySelectorAll('.editor-toolbar button')];controls.forEach(b=>b.disabled=true);
-  try{const result=await api('save',{page:page.page,etag:page.etag,content:page.content});state.dirty=false;await editPage(page.page);notice('Opgeslagen en gepubliceerd op '+date(result.updatedAt)+'.');}
-  finally{controls.forEach(b=>b.disabled=false);}
-}
-async function preview(){const page=state.editor;const result=await api('preview',{page:page.page,content:page.content});$('#preview iframe').srcdoc=result.html;$('#preview').showModal();}
+
 async function upload(file){
   if(!file)throw Error('Kies eerst een foto.');
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Kies een JPG, PNG of WebP.');
@@ -122,7 +411,7 @@ async function history(){
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#login-error').textContent='';try{const session=await api('login',{email:$('#email').value,password:$('#password').value});$('#password').value='';showApp(session);await navigate('overview');}catch(error){$('#login-error').textContent=error.message;}finally{b.disabled=false;}});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view).catch(showError));
-$('#logout').onclick=async()=>{if(state.dirty&&!confirm('Afmelden zonder je wijzigingen op te slaan?'))return;try{await api('logout',{});showLogin();}catch(e){showError(e);}};
-$('#close-preview').onclick=()=>$('#preview').close();$('#close-picker').onclick=()=>$('#photo-picker').close();
+$('#logout').onclick=async()=>{if(state.editor?.busy)return;if(state.dirty&&!confirm('Afmelden zonder je wijzigingen op te slaan?'))return;try{await api('logout',{});showLogin();}catch(e){showError(e);}};
+$('#close-picker').onclick=()=>$('#photo-picker').close();
 window.addEventListener('beforeunload',e=>{if(state.dirty){e.preventDefault();e.returnValue='';}});
 (async()=>{try{const session=await api('session');showApp(session);await navigate('overview');}catch(e){showLogin();if(!e.message.includes('Meld je aan')&&!e.message.includes('sessie'))$('#login-error').textContent=e.message;}})();
