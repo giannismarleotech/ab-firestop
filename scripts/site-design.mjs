@@ -106,7 +106,7 @@ function applyTeam($, lang, fields) {
     link.attr('href','https://www.linkedin.com/in/bledar-bala-502144105/').attr({target:'_blank',rel:'noopener noreferrer'});
     const label = fields[link.find('[data-cms]').first().attr('data-cms')];
     if (label) label.legacyValue = 'info@airmasters.be';
-    link.before('<a href="mailto:info@airmasters.be">info@airmasters.be</a>');
+    link.before('<a href="mailto:info@abfirestop.be">info@abfirestop.be</a>');
   });
   const profileLabel = {nl:'LinkedIn-profiel',fr:'Profil LinkedIn',en:'LinkedIn profile'}[lang];
   const profiles = [
