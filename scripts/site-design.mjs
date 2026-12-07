@@ -14,10 +14,8 @@ export function applySiteDesign($, lang, fields) {
     link.wrapInner('<span class="marleo-credit-label"></span>');
     link.append('<img src="/assets/marleo-mark.svg" width="21" height="24" alt="" aria-hidden="true"><span class="marleo-wordmark" aria-hidden="true">marleo<span>.tech</span></span>');
   });
-  $('header .header-inner nav > .button,.hero-content .actions > .button:not(.outline),.cta .button,#aanvraag button[type="submit"]').addClass('flame-hover');
-  $('.flame-hover').append('<span class="hover-flame" aria-hidden="true"></span>');
   $('header').first().before('<div class="site-arrival" aria-hidden="true"><img src="/assets/ab-flame.svg" alt="" width="465" height="710"></div>');
-  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=6">');
+  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=7">');
   const media = $('.hero-stage .hero-media');
   if (media.length) {
     compactHome($);
@@ -40,6 +38,16 @@ export function applySiteDesign($, lang, fields) {
   const image = $('main img[src*="/projects/"], main img[src*="/werk-"]').first();
   const photo = image.attr('src') || '/assets/projects/interbad-brugge-11.webp';
   heading.prepend($('<img class="page-cover" alt="" decoding="async">').attr('src', photo));
+}
+
+export function applyHoverEffects($) {
+  $('header,main,footer').find('a[href],button:not([disabled]),summary').each((_,element)=>{
+    const control=$(element);
+    const style=control.is('.button,.marleo-credit')?'action':
+      control.is('.service-row,.project-card,.photo-button,.photo-story-image,.brand')?'tile':'link';
+    control.addClass('flame-hover').attr('data-hover-style',style)
+      .append('<i class="hover-flame" aria-hidden="true"></i>');
+  });
 }
 
 function applyNavigation($, lang, fields) {

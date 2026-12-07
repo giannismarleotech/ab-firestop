@@ -861,32 +861,87 @@ body.ab-experience .marleo-credit img { width: 21px; height: 24px; flex: none; }
 
 @media (hover: hover) {
   body.ab-experience .flame-hover { position: relative; }
-  body.ab-experience header .header-inner nav > .button.flame-hover,
-  body.ab-experience .hero-stage .actions a.button.flame-hover:not(.outline),
-  body.ab-experience .cta .button.flame-hover,
-  body.ab-experience #aanvraag button.flame-hover { padding-inline-end: 43px; }
+  body.ab-experience :is(.cta .button,.hero-stage .actions a.button,.contact-grid form .button).flame-hover,
+  body.ab-experience header .header-inner nav > .button.flame-hover { padding-inline-end: 41px; }
   body.ab-experience footer .footer-bottom .marleo-credit { padding-inline-end: 29px; }
-  .flame-hover .hover-flame {
-    display: block; position: absolute; pointer-events: none;
-    inset-inline-end: 9px; top: 50%; translate: 0 -50%;
-    width: 18px; height: 24px; opacity: 0;
-    filter: drop-shadow(0 0 4px #ff262d9c);
+
+  .flame-hover > .hover-flame {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    inset-inline-end: 0;
+    top: 0;
+    width: 14px;
+    height: 18px;
+    opacity: 0;
+    filter: drop-shadow(0 0 4px #f52336a0);
   }
-  .flame-hover .hover-flame::before {
-    content: ""; display: block; width: 100%; height: 100%;
-    background: linear-gradient(165deg,#ffbeb2,#ff4c4a 42%,#c61322 83%);
+  .flame-hover > .hover-flame::before {
+    content: "";
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(165deg,#fb9485,#ef3542 45%,#b91023 88%);
     -webkit-mask: url('/assets/ab-flame.svg') center / contain no-repeat;
     mask: url('/assets/ab-flame.svg') center / contain no-repeat;
   }
-  .flame-hover:is(:hover,:focus-visible) .hover-flame { opacity: 1; }
-  @media (prefers-reduced-motion: no-preference) {
-    .flame-hover .hover-flame { transition: opacity .16s ease-out; }
-    .flame-hover:is(:hover,:focus-visible) .hover-flame::before { animation: ab-ignite .58s cubic-bezier(.2,.7,.25,1) both; }
+  .flame-hover[data-hover-style="action"] > .hover-flame {
+    top: 50%;
+    inset-inline-end: 10px;
+    width: 18px;
+    height: 24px;
+    translate: 0 -50%;
   }
-}
+  .flame-hover[data-hover-style="link"] > .hover-flame {
+    top: -8px;
+    width: 12px;
+    height: 16px;
+  }
+  header #navigation .flame-hover[data-hover-style="link"] > .hover-flame {
+    top: 0;
+  }
+  .flame-hover[data-hover-style="tile"] > .hover-flame {
+    top: 10px;
+    inset-inline-end: 10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #210a10e8;
+    box-shadow: inset 0 0 0 1px #ff5f685c;
+    filter: drop-shadow(0 3px 8px #1f070650);
+  }
+  .flame-hover[data-hover-style="tile"] > .hover-flame::before {
+    width: 15px;
+    height: 23px;
+  }
+  header .brand.flame-hover > .hover-flame {
+    top: 0;
+    inset-inline-end: -12px;
+    width: 15px;
+    height: 21px;
+    background: none;
+    box-shadow: none;
+  }
 
-@keyframes ab-ignite {
-  0% { opacity: 0; transform: translateY(6px) scale(.62); }
-  52% { opacity: 1; transform: translateY(-2px) scale(1.13) rotate(-5deg); }
-  100% { opacity: 1; transform: none; }
+  .flame-hover:is(:hover,:focus-visible) > .hover-flame { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    body.ab-experience .flame-hover {
+      transition: background-color .28s ease, border-color .28s ease, color .28s ease, box-shadow .32s ease;
+    }
+    .flame-hover > .hover-flame {
+      transform: translateY(3px) scale(.8);
+      transition: opacity .24s ease, transform .38s cubic-bezier(.22,.75,.32,1);
+    }
+    .flame-hover:is(:hover,:focus-visible) > .hover-flame { transform: none; }
+    body.ab-experience .flame-hover[data-hover-style="tile"] :is(.project-card-photo,.service-visual,.service-catalog-photo) img,
+    body.ab-experience .flame-hover:is(.photo-button,.photo-story-image) > img {
+      transition: transform .52s cubic-bezier(.22,.75,.32,1), filter .38s ease;
+    }
+    body.ab-experience .flame-hover:is(.photo-button,.photo-story-image):is(:hover,:focus-visible) > img {
+      transform: scale(1.035);
+    }
+    body.ab-experience .flame-hover:is(.photo-button,.photo-story-image) { overflow: hidden; }
+  }
 }
