@@ -6,31 +6,16 @@ const controls = {
 
 export function applySiteDesign($, lang, fields) {
   applyBrand($, fields);
-  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=4">');
+  applyNavigation($, lang, fields);
+  applyTeam($, fields);
+  $('header').first().before('<div class="site-arrival" aria-hidden="true"><img src="/assets/ab-flame.svg" alt="" width="465" height="710"></div>');
+  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=5">');
   const media = $('.hero-stage .hero-media');
   if (media.length) {
     compactHome($);
     media.find('.hero-image-note').remove();
     $('script[src*="fire-motion.js"]').remove();
-    const coverLink = $('<a class="button hero-project-link"></a>')
-      .text({nl: 'Bekijk de werf', en: 'View the project', fr: 'Voir le chantier'}[lang]);
-    const cards = $('.home-projects .project-card').toArray();
-    const defaultProject = cards.find(card => $(card).attr('href')?.endsWith('aquafin-gent.html')) || cards[0];
-    if (defaultProject) {
-      coverLink.attr('href', $(defaultProject).attr('href'));
-      $('.hero-content .actions').prepend(coverLink);
-      $('.hero-content .actions .button.outline').attr('hidden', '');
-      const choices = $('<div class="hero-choices" hidden></div>');
-      const orderedCards = [defaultProject, ...cards.filter(card => card !== defaultProject)];
-      for (const [index, card] of orderedCards.entries()) {
-        const project = $(card);
-        choices.append($('<button type="button"></button>')
-          .attr({'data-project': project.attr('href'), 'aria-pressed': index === 0 ? 'true' : 'false'})
-          .append($('<img alt="" loading="lazy" decoding="async">').attr('src', project.find('img').attr('src')))
-          .append($('<span></span>').text(project.find('h3').text())));
-      }
-      $('.hero-stage').append(choices);
-    }
+    $('.hero-content .actions .button.outline').attr('hidden', '');
     const pager = $('<div class="gallery-controls" hidden></div>');
     for (const [index, label] of controls[lang].entries()) {
       pager.append($('<button type="button"></button>').attr('aria-label', label)
@@ -39,7 +24,7 @@ export function applySiteDesign($, lang, fields) {
     $('.home-projects').after(pager);
     $('.new-hero').after($('.expertise'));
     $('main').append($('.cta'));
-    $('body').append('<script src="/assets/project-pager.js?v=4" defer></script>');
+    $('body').append('<script src="/assets/project-pager.js?v=5" defer></script>');
     return;
   }
 
@@ -47,6 +32,64 @@ export function applySiteDesign($, lang, fields) {
   const image = $('main img[src*="/projects/"], main img[src*="/werk-"]').first();
   const photo = image.attr('src') || '/assets/projects/interbad-brugge-11.webp';
   heading.prepend($('<img class="page-cover" alt="" decoding="async">').attr('src', photo));
+}
+
+function applyNavigation($, lang, fields) {
+  const bar = $('header .topbar');
+  const nav = $('header #navigation');
+  if (!bar.length || !nav.length) return;
+  const services = nav.children('a[href="diensten.html"]');
+  if (lang === 'nl') replaceLabel($, services, 'Diensten', fields);
+  nav.children('a[href="contact.html"]').before(nav.children('a[href="over-ab-firestop.html"]'));
+
+  const languages = bar.children('.language-switch');
+  if (languages.length) {
+    const picker = $('<details class="header-language"></details>');
+    const label = {nl:'Taal',fr:'Langue',en:'Language'}[lang];
+    picker.append($('<summary></summary>').attr('aria-label', label+': '+lang.toUpperCase()).text(lang.toUpperCase()));
+    const options = $('<div class="language-options"></div>');
+    languages.children('a').each((_,element) => {
+      const link = $(element);
+      const name = link.attr('title');
+      if (name) link.attr('aria-label', name).append($('<span aria-hidden="true"></span>').text(name));
+      options.append(link);
+    });
+    picker.append(options);
+    nav.append(picker);
+    languages.remove();
+  }
+  const quickLinks = $('<div class="quick-contact"></div>').append(bar.children());
+  const contact = $('.contact-grid .big-mail').first();
+  if (contact.length) {
+    const copy = quickLinks.clone().removeAttr('data-cms');
+    copy.find('a[href^="mailto:"]').remove();
+    copy.find('[data-cms]').removeAttr('data-cms');
+    contact.after(copy);
+  }
+  nav.append(quickLinks);
+  bar.remove();
+}
+
+function replaceLabel($, link, value, fields) {
+  const label = link.find('[data-cms]').first();
+  const field = fields[label.attr('data-cms')];
+  if (!field) { link.text(value); return; }
+  field.legacyValue = field.value;
+  field.value = value;
+  label.text(value);
+}
+
+function applyTeam($, fields) {
+  $('.people article a[href^="tel:"],.team-grid article a[href^="tel:"]').each((_,element) => {
+    const link = $(element);
+    link.find('[data-cms]').each((_,label) => { delete fields[$(label).attr('data-cms')]; });
+    link.remove();
+  });
+  $('.people .additional-director a[href*="linkedin"],.team-grid .additional-director a[href*="linkedin"]').each((_,element) => {
+    const link = $(element);
+    link.attr('href','mailto:info@airmasters.be').removeAttr('target rel').removeClass('text-link');
+    replaceLabel($,link,'info@airmasters.be',fields);
+  });
 }
 
 function applyBrand($, fields) {
