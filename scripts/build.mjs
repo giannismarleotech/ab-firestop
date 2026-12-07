@@ -6,6 +6,7 @@ import { enhanceFirePresentation } from './fire-presentation.mjs';
 import { enhanceHomeLayout } from './home-layout.mjs';
 import { applySiteDesign } from './site-design.mjs';
 import { addIeperProjectCard } from './ieper-project.mjs';
+import { publicPath } from '../server/public-path.mjs';
 import { buildIcons } from './build-icons.mjs';
 const rewriteCopy=value=>value
   .replace(/specialisten/gi,word=>word===word.toUpperCase()?'SPECIALISATIE':word[0]==='S'?'Specialisatie':'specialisatie')
@@ -15,8 +16,13 @@ const rewriteCopy=value=>value
   .replace(/Spécialistes en/g,'Spécialisation en')
   .replace(/Spécialistes du/g,'Spécialisation dans le');
 const templates={},redirects=[];
-for(const prefix of ['', 'fr/', 'en/']){
-  for(const name of (await readdir('public/'+prefix)).filter(n=>n.endsWith('.html'))){
+const siteOrigin='https://abfirestop.be';
+const folders=await Promise.all(['','fr/','en/'].map(async prefix=>[
+  prefix,(await readdir('public/'+prefix)).filter(name=>name.endsWith('.html'))
+]));
+const publicFiles=new Set(folders.flatMap(([prefix,names])=>names.map(name=>prefix+name)));
+for(const [prefix,names] of folders){
+  for(const name of names){
     const path=prefix+name,$=load(await readFile('public/'+path,'utf8')),fields={};let number=0;
     $('h1,h2,h3,h4,p,li,a,span,strong,small,button,label,figcaption,em,b,dt,dd').each((_,el)=>{
       if($(el).closest('svg,script,style,head').length)return;
@@ -64,10 +70,24 @@ for(const prefix of ['', 'fr/', 'en/']){
       section.attr('data-cms-block',id);
       blocks.push({id,title});
     });
-    templates[path]={path,blocks,title:$('title').text().split('|')[0].trim(),lang:prefix.slice(0,2)||'nl',html:$.html(),fields};
+    const clean=publicPath(path);
+    $('a[href],link[rel="alternate"][href]').each((_,element)=>{
+      const link=$(element);
+      const href=link.attr('href');
+      if(!href||href.startsWith('#'))return;
+      let url;
+      try{url=new URL(href,siteOrigin+'/'+path);}catch{return;}
+      const destination=url.pathname.slice(1);
+      if(url.origin!==siteOrigin||!publicFiles.has(destination))return;
+      const origin=link.is('link')?siteOrigin:'';
+      link.attr('href',origin+publicPath(destination)+url.search+url.hash);
+    });
+    $('head link[rel="canonical"]').remove();
+    $('head').append($('<link rel="canonical">').attr('href',siteOrigin+clean));
+    $('script[src$="site-r8.js"]').each((_,el)=>$(el).attr('src',$(el).attr('src')+'?v=2'));
+    templates[path]={path,publicPath:clean,blocks,title:$('title').text().split('|')[0].trim(),lang:prefix.slice(0,2)||'nl',html:$.html(),fields};
     const target='/.netlify/functions/page?page='+path;
-    redirects.push('/'+path+' '+target+' 200!');
-    const clean='/'+path.replace(/index\.html$/,'').replace(/\.html$/,'');
+    redirects.push('/'+path+' '+clean+' 301!');
     redirects.push(clean+' '+target+' 200!');
     if(clean.endsWith('/')&&clean!=='/')redirects.push(clean.slice(0,-1)+' '+target+' 200!');
     else if(!clean.endsWith('/'))redirects.push(clean+'/'+' '+target+' 200!');

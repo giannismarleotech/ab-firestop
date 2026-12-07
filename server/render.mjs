@@ -1,4 +1,5 @@
 import { load } from 'cheerio';
+import { publicPath } from './public-path.mjs';
 export function render(template,content,previewOrigin){
   const $=load(template.html);
   for(const [id,field] of Object.entries(template.fields)){
@@ -25,7 +26,8 @@ export function render(template,content,previewOrigin){
     $('main').append(section);
   }
   $('base').remove();
-  $('head').prepend($('<base>').attr('href',previewOrigin?new URL(template.path,previewOrigin+'/').href:'/'+template.path));
+  const path=template.publicPath??publicPath(template.path);
+  $('head').prepend($('<base>').attr('href',previewOrigin?new URL(path,previewOrigin).href:path));
   if(previewOrigin){
     $('script').remove();
     $('body').addClass('cms-edit-canvas');

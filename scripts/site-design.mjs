@@ -7,9 +7,17 @@ const controls = {
 export function applySiteDesign($, lang, fields) {
   applyBrand($, fields);
   applyNavigation($, lang, fields);
-  applyTeam($, fields);
+  applyTeam($, lang, fields);
+  const credit = $('footer .footer-bottom a[href="https://marleo.tech"],footer .footer-bottom a[href="https://marleo.tech/"]');
+  credit.each((_,element)=>{
+    const link=$(element).addClass('flame-hover marleo-credit');
+    link.wrapInner('<span class="marleo-credit-label"></span>');
+    link.append('<img src="/assets/marleo-mark.svg" width="21" height="24" alt="" aria-hidden="true"><span class="marleo-wordmark" aria-hidden="true">marleo<span>.tech</span></span>');
+  });
+  $('header .header-inner nav > .button,.hero-content .actions > .button:not(.outline),.cta .button,#aanvraag button[type="submit"]').addClass('flame-hover');
+  $('.flame-hover').append('<span class="hover-flame" aria-hidden="true"></span>');
   $('header').first().before('<div class="site-arrival" aria-hidden="true"><img src="/assets/ab-flame.svg" alt="" width="465" height="710"></div>');
-  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=5">');
+  $('head').append('<link rel="stylesheet" href="/assets/site-design.css?v=6">');
   const media = $('.hero-stage .hero-media');
   if (media.length) {
     compactHome($);
@@ -79,7 +87,7 @@ function replaceLabel($, link, value, fields) {
   label.text(value);
 }
 
-function applyTeam($, fields) {
+function applyTeam($, lang, fields) {
   $('.people article a[href^="tel:"],.team-grid article a[href^="tel:"]').each((_,element) => {
     const link = $(element);
     link.find('[data-cms]').each((_,label) => { delete fields[$(label).attr('data-cms')]; });
@@ -92,6 +100,20 @@ function applyTeam($, fields) {
     if (label) label.legacyValue = 'info@airmasters.be';
     link.before('<a href="mailto:info@airmasters.be">info@airmasters.be</a>');
   });
+  const profileLabel = {nl:'LinkedIn-profiel',fr:'Profil LinkedIn',en:'LinkedIn profile'}[lang];
+  const profiles = [
+    ['andy','Andy Bliki','andy-bliki-600ba668'],
+    ['ardit','Ardit Bala','ardit-bala-4600303a6']
+  ];
+  for (const [portrait,name,slug] of profiles) {
+    const card = $('.people article').has('.contact-portrait.'+portrait);
+    if (!card.length || card.find('a[href*="linkedin.com/in/"]').length) continue;
+    card.append($('<a></a>').attr({
+      href:'https://www.linkedin.com/in/'+slug+'/',target:'_blank',rel:'noopener noreferrer',
+      'aria-label':profileLabel+' · '+name
+    }).text(profileLabel));
+  }
+
 }
 
 function applyBrand($, fields) {

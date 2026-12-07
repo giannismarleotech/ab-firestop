@@ -111,7 +111,10 @@ test('build keeps pre-existing CMS keys and Netlify routes when adding presentat
     assert.ok(redirects.includes('/ /.netlify/functions/page?page=index.html 200!'));
     assert.ok(redirects.includes('/fr/ /.netlify/functions/page?page=fr/index.html 200!'));
     assert.ok(redirects.includes('/en/ /.netlify/functions/page?page=en/index.html 200!'));
-    assert.ok(redirects.includes('/diensten.html /.netlify/functions/page?page=diensten.html 200!'));
+    assert.ok(redirects.includes('/diensten.html /diensten 301!'));
+    assert.ok(redirects.includes('/diensten /.netlify/functions/page?page=diensten.html 200!'));
+    assert.ok(redirects.includes('/fr/index.html /fr/ 301!'));
+    assert.equal(load(templates['fr/index.html'].html)('header a').attr('href'),'/fr/');
   } finally {await rm(directory,{recursive:true,force:true});}
 });
 
