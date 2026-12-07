@@ -87,8 +87,10 @@ function applyTeam($, fields) {
   });
   $('.people .additional-director a[href*="linkedin"],.team-grid .additional-director a[href*="linkedin"]').each((_,element) => {
     const link = $(element);
-    link.attr('href','mailto:info@airmasters.be').removeAttr('target rel').removeClass('text-link');
-    replaceLabel($,link,'info@airmasters.be',fields);
+    link.attr('href','https://www.linkedin.com/in/bledar-bala-502144105/').attr({target:'_blank',rel:'noopener noreferrer'});
+    const label = fields[link.find('[data-cms]').first().attr('data-cms')];
+    if (label) label.legacyValue = 'info@airmasters.be';
+    link.before('<a href="mailto:info@airmasters.be">info@airmasters.be</a>');
   });
 }
 

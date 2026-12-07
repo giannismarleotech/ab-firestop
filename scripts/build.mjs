@@ -5,6 +5,7 @@ import { enhancePhotoStory } from './photo-story.mjs';
 import { enhanceFirePresentation } from './fire-presentation.mjs';
 import { enhanceHomeLayout } from './home-layout.mjs';
 import { applySiteDesign } from './site-design.mjs';
+import { addIeperProjectCard } from './ieper-project.mjs';
 import { buildIcons } from './build-icons.mjs';
 const rewriteCopy=value=>value
   .replace(/specialisten/gi,word=>word===word.toUpperCase()?'SPECIALISATIE':word[0]==='S'?'Specialisatie':'specialisatie')
@@ -40,6 +41,7 @@ for(const prefix of ['', 'fr/', 'en/']){
     enhanceFirePresentation($,{path,lang:prefix.slice(0,2)||'nl'});
     enhanceHomeLayout($);
     applySiteDesign($, prefix.slice(0, 2) || 'nl', fields);
+    addIeperProjectCard($, prefix.slice(0, 2) || 'nl', fields);
     $('.service-row').each((_,row)=>{
       const image=$(row).find('.service-visual img,.service-catalog-photo img').first();
       const slug=$(row).attr('href')?.match(/(?:^|\/)([a-z-]+)\.html$/)?.[1];
