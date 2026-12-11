@@ -81,3 +81,22 @@ test('visual section changes persist and restore without losing older content',a
   assert.equal(published('main > [data-cms-block]').first().attr('data-cms-block'),first.id);
   assert.equal(published(`[data-cms-block="${first.id}"][hidden]`).length,0);
 });
+
+test('replaced project photos update the gallery, its lightbox and linked page cover',async()=>{
+  const {render}=await import('../server/render.mjs');
+  const template=templates['realisatie-zwembad-ieper.html'];
+  const original=load(template.html);
+  const related=original('.page-cover').attr('data-cms-photo-of');
+  const photo=original('.project-gallery [data-cms]').first().attr('data-cms');
+  assert.ok(related);
+  assert.ok(photo);
+  const src='/.netlify/functions/media?id=12345678-1234-1234-1234-123456789abc';
+  const content={values:{[photo]:src,[related]:src},extras:[]};
+  const page=load(render(template,content));
+  assert.equal(page(`img[data-cms="${photo}"]`).attr('src'),src);
+  assert.equal(page(`img[data-cms="${photo}"]`).closest('[data-image]').attr('data-image'),src);
+  assert.equal(page('.page-cover').attr('src'),src);
+  const restored=load(render(template,{values:{},extras:[]}));
+  assert.equal(restored(`img[data-cms="${photo}"]`).closest('[data-image]').attr('data-image'),
+    original(`img[data-cms="${photo}"]`).closest('[data-image]').attr('data-image'));
+});

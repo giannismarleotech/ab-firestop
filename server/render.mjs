@@ -6,7 +6,12 @@ export function render(template,content,previewOrigin){
     const node=$(`[data-cms="${id}"]`);const saved=content.values[id];const value=saved===field.legacyValue?field.value:(saved??field.value);
     if(field.type==='image'){
       node.attr('src',value).attr('alt',content.values[id+'-alt']??field.alt);
-      if(value!==field.value){node.removeAttr('srcset');node.closest('picture').find('source').remove();}
+      if(value!==field.value){
+        node.removeAttr('srcset');
+        node.closest('picture').find('source').remove();
+        node.closest('.photo-button[data-image]').attr('data-image',value);
+      }
+      $(`[data-cms-photo-of="${id}"]`).attr('src',value);
     }else node.text(value);
   }
   const blocks=$('main > [data-cms-block]').toArray();
@@ -31,7 +36,7 @@ export function render(template,content,previewOrigin){
   if(previewOrigin){
     $('script').remove();
     $('body').addClass('cms-edit-canvas');
-    $('head').append('<link rel="stylesheet" href="/admin/canvas.css?v=1">');
+    $('head').append('<link rel="stylesheet" href="/admin/canvas.css?v=2">');
   }
   return $.html();
 }

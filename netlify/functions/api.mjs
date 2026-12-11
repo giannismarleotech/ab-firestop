@@ -39,15 +39,25 @@ export default async(req,context)=>{
       return json(items.sort((a,b)=>(b.at??'').localeCompare(a.at??'')));
     }
     if(action==='upload'&&write){
-      const form=await req.formData(),file=form.get('image');
-      if(!file||typeof file.arrayBuffer!=='function'||file.size>4*1024*1024)fail(400,'Kies een JPG, PNG of WebP van maximaal 4 MB.');
+      let form;
+      try{form=await req.formData();}catch{fail(400,'Het fotobestand kon niet worden ontvangen. Kies het opnieuw en probeer nog eens.');}
+      const file=form.get('image');
+      if(!file||typeof file.arrayBuffer!=='function'||file.size>4*1024*1024)fail(400,'Kies een JPG, PNG, WebP of HEIC van maximaal 4 MB na verkleining.');
       const input=Buffer.from(await file.arrayBuffer());
       let output;
       try{
-        const image=sharp(input,{limitInputPixels:25000000,animated:false});
-        const meta=await image.metadata();if(!['jpeg','png','webp'].includes(meta.format))fail(400,'Gebruik een JPG, PNG of WebP.');
+        let image=sharp(input,{limitInputPixels:25000000,animated:false});
+        const meta=await image.metadata();
+        if(meta.format==='heif'&&meta.compression==='hevc'){
+          if(!meta.width||!meta.height||meta.width*meta.height>25000000)fail(400,'Kies een foto van maximaal 25 megapixels.');
+          const {default:convert}=await import('heic-convert');
+          const decoded=await convert({buffer:input,format:'JPEG',quality:.95});
+          image=sharp(Buffer.from(decoded),{limitInputPixels:25000000});
+        }else if(!['jpeg','png','webp'].includes(meta.format)){
+          fail(400,'Gebruik een JPG, PNG, WebP of HEIC.');
+        }
         output=await image.rotate().resize({width:2400,height:2400,fit:'inside',withoutEnlargement:true}).webp({quality:85}).toBuffer();
-      }catch{fail(400,'Deze foto kan niet worden verwerkt. Gebruik een JPG, PNG of WebP van maximaal 25 megapixels.');}
+      }catch{fail(400,'Deze foto kon niet worden verwerkt. Gebruik een JPG, PNG, WebP of HEIC van maximaal 25 megapixels.');}
       const id=randomUUID(),at=new Date().toISOString();
       await db.set('photo/'+id,output,{metadata:{name:String(file.name).slice(0,150),at,type:'image/webp'}});
       return json({id,src:'/.netlify/functions/media?id='+id,name:file.name,at});

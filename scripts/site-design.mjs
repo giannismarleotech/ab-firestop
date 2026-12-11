@@ -37,7 +37,10 @@ export function applySiteDesign($, lang, fields) {
   const heading = $('main > .page-head, main > .detail-head').first();
   const image = $('main img[src*="/projects/"], main img[src*="/werk-"]').first();
   const photo = image.attr('src') || '/assets/projects/interbad-brugge-11.webp';
-  heading.prepend($('<img class="page-cover" alt="" decoding="async">').attr('src', photo));
+  const cover = $('<img class="page-cover" alt="" decoding="async">').attr('src', photo);
+  const photoField = image.attr('data-cms');
+  if (photoField) cover.attr('data-cms-photo-of', photoField);
+  heading.prepend(cover);
 }
 
 export function applyHoverEffects($) {

@@ -13,7 +13,7 @@ async function api(action,data,query={}){
   if(!response.ok){if(response.status===401&&action!=='login'){showLogin();}throw Error(result.error||'De aanvraag is mislukt.');}
   return result;
 }
-function showLogin(){state.request++;state.editor=null;state.dirty=false;$('#app').hidden=true;$('#login').hidden=false;$('#loading').hidden=true;}
+function showLogin(){if($('#photo-picker').open)$('#photo-picker').close();state.request++;state.editor=null;state.dirty=false;$('#app').hidden=true;$('#login').hidden=false;$('#loading').hidden=true;}
 function showApp(session){state.csrf=session.csrf;$('#account').textContent=session.email;$('#login').hidden=true;$('#loading').hidden=true;$('#app').hidden=false;}
 function heading(title,description){const h=node('div',undefined,'heading'),text=node('div');text.append(node('p','AB FIRESTOP','eyebrow'),node('h1',title),node('p',description));h.append(text);$('#content').append(h);return h;}
 async function navigate(view){
@@ -200,6 +200,7 @@ async function editPage(path){
       else{
         element.src=fieldValue(id);
         element.alt=content.values[id+'-alt']??field.alt;
+        canvas.querySelectorAll('[data-cms-photo-of="'+CSS.escape(id)+'"]').forEach(image=>{image.src=fieldValue(id);});
         element.removeAttribute('srcset');
         element.closest('picture')?.querySelectorAll('source').forEach(item=>item.remove());
       }
@@ -366,8 +367,8 @@ async function editPage(path){
         return;
       }
       if(target.closest('a,button'))event.preventDefault();
-      const item=target.closest('[data-cms]')??target.closest('h1,h2,h3,h4,p,a,figure')?.querySelector('[data-cms]');
-      if(item)selectField(item.dataset.cms,true);
+      const item=target.closest('[data-cms],[data-cms-photo-of]')??target.closest('h1,h2,h3,h4,p,a,figure')?.querySelector('[data-cms]');
+      if(item)selectField(item.dataset.cms??item.dataset.cmsPhotoOf,true);
     },true);
     if(selected)fieldElement(selected)?.classList.add('cms-selected');
     switchTab(activeTab);
@@ -381,27 +382,124 @@ async function editPage(path){
   }
 }
 
+const photoLimit=3.5*1024*1024;
+const photoAccept='.jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif';
+
+async function openPhoto(file){
+  if(typeof createImageBitmap==='function'){
+    try{return await createImageBitmap(file);}catch{}
+  }
+  const url=URL.createObjectURL(file);
+  const image=node('img');
+  try{
+    await new Promise((resolve,reject)=>{
+      image.onload=resolve;image.onerror=reject;image.src=url;
+    });
+    return image;
+  }finally{URL.revokeObjectURL(url);}
+}
+
+async function preparePhoto(file){
+  let image;
+  try{image=await openPhoto(file);}
+  catch{
+    if(file.size<=photoLimit)return file;
+    throw Error('Deze foto is te groot om rechtstreeks te uploaden en je browser kan ze niet verkleinen. Sla ze op als JPG en probeer opnieuw.');
+  }
+  try{
+    const canvas=document.createElement('canvas');
+    const context=canvas.getContext('2d');
+    for(const [edge,quality] of [[2400,.86],[1800,.8],[1200,.74]]){
+      const size=Math.min(1,edge/Math.max(image.width,image.height));
+      canvas.width=Math.max(1,Math.round(image.width*size));
+      canvas.height=Math.max(1,Math.round(image.height*size));
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+      if(blob?.size&&blob.size<=photoLimit)return blob;
+    }
+  }finally{image.close?.();}
+  if(file.size<=photoLimit)return file;
+  throw Error('Deze foto kon niet genoeg worden verkleind. Kies een kleinere versie.');
+}
+
 async function upload(file){
   if(!file)throw Error('Kies eerst een foto.');
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Kies een JPG, PNG of WebP.');
-  if(file.size>20*1024*1024)throw Error('Kies een foto van maximaal 20 MB.');
-  const bitmap=await createImageBitmap(file);const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.87));if(!blob)throw Error('Deze foto kon niet worden verwerkt.');
-  const form=new FormData();form.append('image',blob,file.name.replace(/\.[^.]+$/,'.webp'));
+  if(!/\.(?:jpe?g|png|webp|heic|heif)$/i.test(file.name)&&
+     !/^image\/(?:jpeg|png|webp|heic|heif)(?:-sequence)?$/i.test(file.type)){
+    throw Error('Kies een JPG, PNG, WebP of HEIC.');
+  }
+  if(file.size>35*1024*1024)throw Error('Kies een origineel van maximaal 35 MB.');
+  const photo=await preparePhoto(file);
+  const filename=photo===file?file.name:file.name.replace(/(?:\.[^.]+)?$/,photo.type==='image/webp'?'.webp':'.png');
+  const form=new FormData();form.append('image',photo,filename);
   return api('upload',form);
 }
+
 function uploadZone(onDone){
-  const zone=node('div',undefined,'upload-zone'),label=node('label','Nieuwe foto uploaden'),input=node('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';label.append(input);
-  const b=button('Uploaden',async()=>{b.disabled=true;try{const result=await upload(input.files[0]);input.value='';await onDone(result);notice('Foto toegevoegd aan de bibliotheek. Kies een pagina om ze te gebruiken.');}finally{b.disabled=false;}});zone.append(label,node('p','JPG, PNG of WebP. Foto’s worden automatisch verkleind voor een snelle website.'),b);return zone;
+  const zone=node('div',undefined,'upload-zone'),label=node('label','Nieuwe foto uploaden'),input=node('input');
+  input.type='file';input.accept=photoAccept;label.append(input);
+  const status=node('p','', 'upload-status');status.setAttribute('role','status');
+  const submit=button('Uploaden',async()=>{
+    submit.disabled=true;input.disabled=true;
+    status.classList.remove('upload-error');status.textContent='Foto verwerken en uploaden…';
+    try{
+      const result=await upload(input.files[0]);
+      input.value='';
+      status.textContent='Foto toegevoegd aan de bibliotheek.';
+      await onDone(result);
+    }catch(error){
+      status.classList.add('upload-error');status.textContent=error.message;
+    }finally{input.disabled=false;submit.disabled=!input.files.length;}
+  });
+  input.onchange=()=>{submit.disabled=!input.files.length;status.textContent='';};
+  submit.disabled=true;
+  zone.append(label,node('p','JPG, PNG, WebP of HEIC. Grote foto’s worden waar mogelijk automatisch verkleind.'),submit,status);
+  return zone;
 }
+
+function photoList(grid,onPick){
+  return async()=>{
+    grid.replaceChildren(node('p','Foto’s laden…','empty'));
+    try{
+      state.photos=await api('media');
+      grid.replaceChildren();
+      if(!state.photos.length)grid.append(node('p','Er zijn nog geen foto’s geüpload.','empty'));
+      for(const photo of state.photos){
+        const name=photo.name||'Geüploade foto';
+        const img=node('img');img.src=photo.src;img.loading='lazy';
+        if(onPick){
+          const item=button('',()=>onPick(photo),'photo-choice');
+          item.append(img,node('span',name));img.alt='';item.title=name;grid.append(item);
+        }else{
+          const item=node('div',undefined,'photo-card'),details=node('div');
+          img.alt=name;details.append(node('p',name),node('span',date(photo.at),'help'));item.append(img,details);grid.append(item);
+        }
+      }
+    }catch(error){
+      grid.replaceChildren(node('p',error.message,'upload-error'),button('Opnieuw laden',photoList(grid,onPick)));
+    }
+  };
+}
+
 async function photos(){
   heading('Fotobibliotheek','Upload nieuwe foto’s en gebruik ze op een of meerdere pagina’s. De oorspronkelijke websitefoto’s kun je vervangen via de pagina-editor.');
-  const grid=node('div',undefined,'photo-grid');$('#content').append(uploadZone(async()=>{await draw();}),grid);
-  async function draw(){state.photos=await api('media');grid.replaceChildren();if(!state.photos.length)grid.append(node('p','Er zijn nog geen nieuwe foto’s geüpload.','empty'));for(const photo of state.photos){const card=node('div',undefined,'photo-card'),img=node('img');img.src=photo.src;img.alt=photo.name??'Geüploade foto';img.loading='lazy';const details=node('div');details.append(node('p',photo.name??'Foto'),node('span',date(photo.at),'help'));card.append(img,details);grid.append(card);}}await draw();
+  const grid=node('div',undefined,'photo-grid');
+  const draw=photoList(grid);
+  $('#content').append(uploadZone(draw),grid);
+  await draw();
 }
+
 async function pickPhoto(onPick){
-  const grid=$('#picker-grid');grid.replaceChildren();const dialog=$('#photo-picker');
-  const draw=async()=>{state.photos=await api('media');grid.replaceChildren();grid.append(uploadZone(async photo=>{onPick(photo);dialog.close();}));for(const photo of state.photos){const b=button('',()=>{onPick(photo);dialog.close();});const img=node('img');img.src=photo.src;img.alt=photo.name??'Kies deze foto';b.append(img);grid.append(b);}if(!state.photos.length)grid.append(node('p','Upload eerst een foto om ze toe te voegen.','empty'));};await draw();dialog.showModal();
+  const dialog=$('#photo-picker'),grid=$('#picker-grid');
+  if(dialog.open)return;
+  const list=node('div',undefined,'photo-grid');
+  const select=photo=>{
+    if(!dialog.open||!grid.contains(list))return;
+    onPick(photo);dialog.close();
+  };
+  grid.replaceChildren(uploadZone(select),list);
+  dialog.showModal();
+  await photoList(list,select)();
 }
 async function history(){
   heading('Wijzigingsgeschiedenis','Bekijk wanneer een pagina is aangepast. Open een pagina om eerdere versies terug te zetten.');
@@ -409,9 +507,19 @@ async function history(){
   if(!pages.length)panel.append(node('p','Er zijn nog geen wijzigingen opgeslagen.','empty'));
   for(const page of pages){const row=node('div',undefined,'row'),info=node('div');info.append(node('strong',page.title+' · '+page.lang.toUpperCase()),node('p',date(page.updatedAt)));row.append(info,button('Versies bekijken',()=>editPage(page.path)));panel.append(row);}$('#content').append(panel);
 }
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#login-error').textContent='';try{const session=await api('login',{email:$('#email').value,password:$('#password').value});$('#password').value='';showApp(session);await navigate('overview');}catch(error){$('#login-error').textContent=error.message;}finally{b.disabled=false;}});
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('#login-error').textContent='';try{const session=await api('login',{email:$('#email').value,password:$('#password').value});$('#password').value='';showApp(session);await navigate('overview').catch(showError);}catch(error){$('#login-error').textContent=error.message;}finally{b.disabled=false;}});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>navigate(b.dataset.view).catch(showError));
 $('#logout').onclick=async()=>{if(state.editor?.busy)return;if(state.dirty&&!confirm('Afmelden zonder je wijzigingen op te slaan?'))return;try{await api('logout',{});showLogin();}catch(e){showError(e);}};
 $('#close-picker').onclick=()=>$('#photo-picker').close();
 window.addEventListener('beforeunload',e=>{if(state.dirty){e.preventDefault();e.returnValue='';}});
-(async()=>{try{const session=await api('session');showApp(session);await navigate('overview');}catch(e){showLogin();if(!e.message.includes('Meld je aan')&&!e.message.includes('sessie'))$('#login-error').textContent=e.message;}})();
+(async()=>{
+  let session;
+  try{session=await api('session');}
+  catch(error){
+    showLogin();
+    if(!error.message.includes('Meld je aan')&&!error.message.includes('sessie'))$('#login-error').textContent=error.message;
+    return;
+  }
+  showApp(session);
+  await navigate('overview').catch(showError);
+})();

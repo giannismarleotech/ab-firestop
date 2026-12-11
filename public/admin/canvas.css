@@ -1,5 +1,5 @@
 /* Only the authenticated, script-free editor frame loads this stylesheet. */
-.cms-edit-canvas [data-cms]:hover,
+.cms-edit-canvas :is([data-cms],[data-cms-photo-of]):hover,
 .cms-edit-canvas [data-cms]:focus-visible,
 .cms-edit-canvas [data-cms].cms-selected {
   outline: 2px solid #285fe8 !important;
@@ -11,7 +11,7 @@
   outline-offset: -3px;
 }
 .cms-edit-canvas [data-cms-block][hidden] { display: none !important; }
-.cms-edit-canvas [data-cms] { pointer-events: auto !important; }
+.cms-edit-canvas :is([data-cms],[data-cms-photo-of]) { pointer-events: auto !important; }
 .cms-edit-canvas *,
 .cms-edit-canvas *::before,
 .cms-edit-canvas *::after { animation: none !important; transition: none !important; }
